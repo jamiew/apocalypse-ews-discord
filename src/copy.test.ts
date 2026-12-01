@@ -99,6 +99,18 @@ describe("guildStatusReport", () => {
 		);
 	});
 
+	it("names one other subscribed channel before this channel", () => {
+		const out = guildStatusReport({
+			...base,
+			channelId: "here",
+			channels: [{ id: "other", canPost: true }],
+		});
+		expect(out.split("\n").slice(2)).toEqual([
+			"Subscribed in another channel: <#other>.",
+			"Not subscribed in this channel. `/subscribe` here to receive alerts.",
+		]);
+	});
+
 	it("points to the server's other alert channels and marks blocked ones", () => {
 		const out = guildStatusReport({
 			...base,
@@ -109,9 +121,11 @@ describe("guildStatusReport", () => {
 				{ id: "c", canPost: null },
 			],
 		});
-		expect(out).toContain("This channel: NOT SUBSCRIBED. `/subscribe` here to receive alerts.");
-		expect(out).toContain("Other alert channels here: <#a>, <#b> (BLOCKED), <#c>.");
-		expect(out).toContain("The bot needs View Channel and Send Messages in blocked channels.");
+		expect(out.split("\n").slice(2)).toEqual([
+			"Subscribed in other channels: <#a>, <#b> (BLOCKED), <#c>.",
+			"Not subscribed in this channel. `/subscribe` here to receive alerts.",
+			"The bot needs View Channel and Send Messages in blocked channels.",
+		]);
 	});
 
 	it("says when nothing in the server receives alerts", () => {

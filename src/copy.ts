@@ -273,24 +273,23 @@ export function guildStatusReport(args: {
 }): string {
 	const here = args.channels.find((c) => c.id === args.channelId);
 	const others = args.channels.filter((c) => c.id !== args.channelId);
+	const blocked = others.some((c) => c.canPost === false);
+	const otherSubscriptionsLine =
+		others.length === 0
+			? null
+			: `Subscribed in ${others.length === 1 ? "another channel" : "other channels"}: ${others
+					.map((c) => `<#${c.id}>${c.canPost === false ? " (BLOCKED)" : ""}`)
+					.join(", ")}.`;
 	const hereLine = !here
-		? "This channel: NOT SUBSCRIBED. `/subscribe` here to receive alerts."
+		? "Not subscribed in this channel. `/subscribe` here to receive alerts."
 		: here.canPost === false
 			? `This channel: SUBSCRIBED, BLOCKED. ${NEEDS_POST_PERMISSIONS} here.`
 			: "This channel: SUBSCRIBED. `/unsubscribe` to stand down.";
-	const blocked = others.some((c) => c.canPost === false);
-	const othersLine =
-		others.length === 0
-			? here
-				? null
-				: "No channel in this server receives alerts."
-			: `Other alert channels here: ${others
-					.map((c) => `<#${c.id}>${c.canPost === false ? " (BLOCKED)" : ""}`)
-					.join(", ")}.`;
 	return [
 		statusHeader(args.currentLevel, args.lastAlert),
+		otherSubscriptionsLine,
 		hereLine,
-		othersLine,
+		!here && others.length === 0 ? "No channel in this server receives alerts." : null,
 		blocked ? `${NEEDS_POST_PERMISSIONS} in blocked channels.` : null,
 	]
 		.filter((line) => line !== null)

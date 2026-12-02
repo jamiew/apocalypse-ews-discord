@@ -2,6 +2,9 @@
 # 1.4.4 drops the compromised eMudhra roots (Oct 2026); bun 1.3.x trusts them.
 # Bump deliberately, never below 1.4.4.
 FROM oven/bun:1.4.5-debian AS runtime
+RUN apt-get update -qq && \
+	apt-get upgrade --no-install-recommends -y && \
+	rm -rf /var/lib/apt/lists /var/cache/apt/archives
 WORKDIR /app
 
 ENV NODE_ENV=production

@@ -13,10 +13,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Cancel in-flight runs when a branch is force-pushed / new commit lands.
+# Cancel in-flight runs when a branch is force-pushed / new commit lands,
+# except on main, where a run may be deploying.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -39,3 +40,34 @@ jobs:
 
       - name: Lint, typecheck, test
         run: bun run ci
+
+  deploy:
+    name: Deploy to megatron
+    needs: [ci]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # One deploy at a time, never cancelled halfway.
+    concurrency:
+      group: deploy-megatron
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # Tailscale signs the runner in with GitHub's OIDC token; no stored Tailscale secret
+    steps:
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ vars.TS_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci
+          ping: 100.110.124.49
+      # The key can only run `deploy <sha>` for this app (megatron's mega-ci).
+      - name: Deploy
+        env:
+          DEPLOY_KEY: ${{ secrets.MEGATRON_DEPLOY_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/megatron
+          chmod 600 ~/.ssh/megatron
+          echo '100.110.124.49 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOwOjKtgBgcsASk3ZUM0OgV6HCMYCUw0wJIduwnM1X5s' > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/megatron -o IdentitiesOnly=yes -o ConnectTimeout=30 ci@100.110.124.49 deploy "$GITHUB_SHA"

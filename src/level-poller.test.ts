@@ -105,9 +105,18 @@ describe("pollLevelOnce", () => {
 		await expect(pollLevelOnce({ db, url: "url", onLevelChange: () => {} })).rejects.toThrow();
 	});
 
-	it("rejects out-of-range emergencyLevel", async () => {
-		mockFetch({ current: { emergencyLevel: 9, asOf: "x" } });
-		await expect(pollLevelOnce({ db, url: "url", onLevelChange: () => {} })).rejects.toThrow();
+	it.each([0, 2.5, 6, true])("rejects level %s without losing the baseline", async (level) => {
+		const seen: number[] = [];
+		const poll = () =>
+			pollLevelOnce({ db, url: "url", onLevelChange: (c) => void seen.push(c.level) });
+		mockFetch(SAMPLE(2));
+		await poll();
+		mockFetch({ current: { ...SAMPLE(2).current, emergencyLevel: level } });
+		await expect(poll()).rejects.toThrow();
+		expect(db.getLevelState().emergency_level).toBe(2);
+		mockFetch(SAMPLE(3));
+		await poll();
+		expect(seen).toEqual([3]);
 	});
 
 	it("propagates non-OK HTTP responses", async () => {

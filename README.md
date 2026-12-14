@@ -183,7 +183,15 @@ Bot profile assets: [128×128 emoji](docs/ews-emoji.png) · [680×240 banner](as
 
 ## // REDEPLOY
 
-Every subsequent push gets shipped with the same script, from your laptop:
+Every push to `main` deploys itself. After `bun run ci` passes, the `deploy` job in `.github/workflows/ci.yml` runs `deploy <sha>` on megatron over SSH, with a key that can only deploy this app. Pull requests run CI but never deploy. Deploys run one at a time and are never cancelled halfway.
+
+On megatron, the deploy checks out that commit, builds the image with `docker compose build --pull`, and restarts the bot with `docker compose up -d`. The previous image stays tagged as `:previous` for a one-step rollback.
+
+**The automatic deploy does not re-register slash commands.** After changing `commandDefinitions` in `src/discord.ts`, run the `register` service on megatron once the deploy finishes (`sudo mega ews run register bun run src/scripts/register-commands.ts`), or `bun run register-commands` locally with the production `.env`.
+
+### Manual deploy to another host
+
+`./deploy.sh` still deploys to any host you control over SSH, and does re-register commands each time:
 
 ```bash
 cp .deploy.env.example .deploy.env   # one time

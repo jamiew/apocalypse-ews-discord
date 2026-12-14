@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
 	ActivityType,
 	ApplicationIntegrationType,
@@ -224,17 +225,116 @@ export const commandDefinitions = [
 		.setContexts(ALL_CONTEXTS),
 ].map((c) => c.toJSON());
 
-// Guild-scoped registration is instant; global takes ~1h to propagate.
-export async function registerCommands(args: {
-	token: string;
+interface CommandScope {
 	clientId: string;
 	guildId?: Snowflake | undefined;
-}): Promise<void> {
+}
+
+// Guild-scoped registration is instant; global takes ~1h to propagate.
+function commandsRoute({ clientId, guildId }: CommandScope) {
+	return guildId
+		? Routes.applicationGuildCommands(clientId, guildId)
+		: Routes.applicationCommands(clientId);
+}
+
+// Unconditional overwrite, for the manual register-commands script.
+export async function registerCommands(args: CommandScope & { token: string }): Promise<void> {
 	const rest = new REST({ version: "10" }).setToken(args.token);
-	const route = args.guildId
-		? Routes.applicationGuildCommands(args.clientId, args.guildId)
-		: Routes.applicationCommands(args.clientId);
-	await rest.put(route, { body: commandDefinitions });
+	await rest.put(commandsRoute(args), { body: commandDefinitions });
+}
+
+type JsonObject = Record<string, unknown>;
+
+function localizations(value: unknown): unknown {
+	return value && typeof value === "object" && Object.keys(value).length > 0 ? value : null;
+}
+
+function list(value: unknown): unknown[] {
+	return Array.isArray(value) ? value : [];
+}
+
+// Discord fills in defaults and omits empty fields, so compare only what the definitions set.
+function comparableOption(o: JsonObject): JsonObject {
+	return {
+		type: o["type"],
+		name: o["name"],
+		description: o["description"],
+		name_localizations: localizations(o["name_localizations"]),
+		description_localizations: localizations(o["description_localizations"]),
+		required: o["required"] ?? false,
+		autocomplete: o["autocomplete"] ?? false,
+		channel_types: list(o["channel_types"]).toSorted(),
+		choices: list(o["choices"]).map((c) => {
+			const choice = c as JsonObject;
+			return {
+				name: choice["name"],
+				value: choice["value"],
+				name_localizations: localizations(choice["name_localizations"]),
+			};
+		}),
+		min_value: o["min_value"] ?? null,
+		max_value: o["max_value"] ?? null,
+		min_length: o["min_length"] ?? null,
+		max_length: o["max_length"] ?? null,
+		options: list(o["options"]).map((child) => comparableOption(child as JsonObject)),
+	};
+}
+
+function comparableCommand(c: JsonObject, global: boolean): JsonObject {
+	return {
+		type: c["type"] ?? 1,
+		name: c["name"],
+		description: c["description"],
+		name_localizations: localizations(c["name_localizations"]),
+		description_localizations: localizations(c["description_localizations"]),
+		default_member_permissions: c["default_member_permissions"] ?? null,
+		nsfw: c["nsfw"] ?? false,
+		// Discord only applies install types and contexts to global commands.
+		integration_types: global ? list(c["integration_types"]).toSorted() : null,
+		contexts: global ? list(c["contexts"]).toSorted() : null,
+		options: list(c["options"]).map((o) => comparableOption(o as JsonObject)),
+	};
+}
+
+export function commandsMatch(
+	registered: readonly unknown[],
+	local: readonly unknown[],
+	global: boolean,
+): boolean {
+	const byName = (commands: readonly unknown[]) =>
+		new Map(
+			commands.map((c) => {
+				const command = comparableCommand(c as JsonObject, global);
+				return [command["name"], command];
+			}),
+		);
+	return isDeepStrictEqual(byName(registered), byName(local));
+}
+
+export type CommandSyncResult = "unchanged" | "updated" | "failed";
+
+// Runs at startup. Overwrites Discord's slash commands only when they differ from
+// commandDefinitions, so restarts don't spend rate limit. Never throws.
+export async function syncCommands(
+	args: CommandScope & { rest: Pick<REST, "get" | "put"> },
+): Promise<CommandSyncResult> {
+	const route = commandsRoute(args);
+	const scope = args.guildId ? `guild=${args.guildId}` : "global";
+	try {
+		const registered = await args.rest.get(route, {
+			query: new URLSearchParams({ with_localizations: "true" }),
+		});
+		if (Array.isArray(registered) && commandsMatch(registered, commandDefinitions, !args.guildId)) {
+			log.debug("slash commands up to date", { count: commandDefinitions.length, scope });
+			return "unchanged";
+		}
+		await args.rest.put(route, { body: commandDefinitions });
+		log.info("slash commands registered", { count: commandDefinitions.length, scope });
+		return "updated";
+	} catch (err) {
+		log.error("slash command sync failed", { err, scope });
+		return "failed";
+	}
 }
 
 export interface BotDeps {

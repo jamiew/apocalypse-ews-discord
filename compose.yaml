@@ -4,8 +4,9 @@
 #   cp .env.sample .env && $EDITOR .env
 #   mkdir -p data
 #   docker compose up -d --build
-#   docker compose run --rm register   # after editing slash command defs
 #   docker compose logs -f bot
+#
+# The bot registers changed slash commands with Discord when it starts.
 #
 # Rootless Docker (recommended): the same commands with `docker --context rootless`,
 # or `export DOCKER_CONTEXT=rootless` first. See README "Deploy".
@@ -46,8 +47,8 @@ services:
       timeout: 5s
       retries: 3
 
-  # One-shot. Run with `docker compose run --rm register` after deploying
-  # any change to commandDefinitions in src/discord.ts. Profiled so a
+  # One-shot manual overwrite of the slash commands, for when the bot's own
+  # startup check failed: `docker compose run --rm register`. Profiled so a
   # plain `docker compose up` doesn't trigger it.
   register:
     <<: *hardening

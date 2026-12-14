@@ -1,3 +1,4 @@
+// Manual overwrite. The bot already syncs changed commands when it starts.
 // TEST_GUILD_ID = guild-scoped (instant). Unset = global (~1h propagation).
 
 import { commandDefinitions, registerCommands } from "../discord.js";
@@ -20,6 +21,6 @@ async function main() {
 }
 
 main().catch((err) => {
-	childLogger("register-commands").error("register failed", { err });
+	log.error("register failed", { err });
 	process.exit(1);
 });

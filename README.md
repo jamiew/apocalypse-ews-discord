@@ -21,17 +21,6 @@ Discord bot for the [Apocalypse Early Warning System](https://ews.kylemcdonald.n
 - Annual reminder: "still subscribed. nothing has ended. go outside."
 - Separate Discord webhooks for INFO events (including install / uninstall) and WARN/ERROR notifications. DEBUG stays local.
 
-## // STACK
-
-- bun
-- discord.js
-- rss-parser
-- node-cron
-- zod
-- bun:sqlite
-- biome for lint+format
-- bun:test for tests
-
 ## // INITIALIZE
 
 1. <https://discord.com/developers/applications> → New App. Bot tab: Reset Token; leave all **Privileged Gateway Intents** off. DMs and direct @mentions work without Message Content Intent. App ID = `DISCORD_CLIENT_ID`.

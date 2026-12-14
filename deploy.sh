@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Deploy the Apocalypse EWS bot to a remote host via docker-compose.
 #
+# Production (megatron) deploys from CI on every push to main; this script is
+# for any other host you run the bot on.
+#
 # Usage:
 #   cp .deploy.env.example .deploy.env  # one time, fill in host/user/path
 #   ./deploy.sh
@@ -8,10 +11,9 @@
 # What it does, in one SSH session on the remote:
 #   1. git fetch + git reset --hard ${DEPLOY_REMOTE}/${DEPLOY_BRANCH}
 #   2. docker compose build --pull           # refresh base image
-#   3. docker compose up -d --build --force-recreate
-#   4. docker compose run --rm register      # re-register slash commands
-#   5. docker image prune -f                 # reclaim space from stale builds
-#   6. docker compose ps + last 30 log lines
+#   3. docker compose up -d --build --force-recreate   # bot syncs slash commands on start
+#   4. docker image prune -f                 # reclaim space from stale builds
+#   5. docker compose ps + last 30 log lines
 
 set -euo pipefail
 
@@ -88,9 +90,6 @@ docker compose build --pull
 
 echo ">>> docker compose up -d --build --force-recreate"
 docker compose up -d --build --force-recreate
-
-echo ">>> docker compose run --rm register"
-docker compose run --rm register
 
 echo ">>> docker image prune -f"
 docker image prune -f >/dev/null

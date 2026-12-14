@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-13
+
+### Deploy
+
+- Every push to `main` deploys to megatron from CI.
+- The bot now syncs its slash commands with Discord when it starts, and only writes when they changed. CI deploys never ran `register-commands`, so command changes didn't reach Discord. A failed check is logged as an error and the bot keeps running. `bun run register-commands` still forces an overwrite, and `deploy.sh` no longer runs it.
+
 ## 2026-11-14
 
 ### Delivery

@@ -26,7 +26,7 @@ Discord bot for the [Apocalypse Early Warning System](https://ews.kylemcdonald.n
 1. <https://discord.com/developers/applications> → New App. Bot tab: Reset Token; leave all **Privileged Gateway Intents** off. DMs and direct @mentions work without Message Content Intent. App ID = `DISCORD_CLIENT_ID`.
 2. Installation tab → enable **User Install** (so the bot installs to user accounts, not just guilds). Under **Default Install Settings → Guild Install**, set scopes `applications.commands` + `bot` and permissions View Channel + Send Messages (3072). Without `bot`, Discord's "Add App" adds commands to a server but not the bot, and the bot can never post there.
 3. `cp .env.sample .env`, fill `DISCORD_TOKEN` and `DISCORD_CLIENT_ID`. Optional: `INFO_WEBHOOK_URL`, `ERROR_WEBHOOK_URL`, `TEST_GUILD_ID` (set in dev for instant command propagation).
-4. Invite the bot to your test server **before** running `register-commands`. Guild-scoped registration requires the bot already in the guild.
+4. Invite the bot to your test server **before** starting the bot with `TEST_GUILD_ID` set. Guild-scoped registration requires the bot already in the guild.
 
 If an install says the bot cannot join more servers:
 
@@ -89,11 +89,12 @@ Requests only View Channels and Send Messages. No message content access.
 
 ```bash
 bun install
-bun run register-commands
 bun run dev
 ```
 
 State on disk: `./data/ews.db` (sqlite) + `./data/ews.log` (json lines).
+
+At startup the bot compares Discord's slash commands with `commandDefinitions` in `src/discord.ts` and overwrites them only when they differ. With `TEST_GUILD_ID` set it uses that server, where changes show up instantly; otherwise it registers global commands, which take up to an hour to appear. If the check fails, the bot logs an error and keeps running. `bun run register-commands` overwrites the commands by hand.
 
 ## // QUALITY GATES
 
@@ -152,7 +153,6 @@ export DOCKER_CONTEXT=rootless   # or pass --context rootless to each command
 cp .env.sample .env && $EDITOR .env
 mkdir -p data
 docker compose up -d --build
-docker compose run --rm register   # after editing slash command defs
 docker compose logs -f bot
 ```
 
@@ -164,7 +164,6 @@ Moving an existing rootful deployment over:
 docker --context default compose down    # stop the copy on the root daemon
 sudo chown -R "$USER": data              # rootless can't take over root-owned files
 DOCKER_CONTEXT=rootless docker compose up -d --build
-DOCKER_CONTEXT=rootless docker compose run --rm register
 ```
 
 ### Rootful Docker
@@ -187,11 +186,11 @@ Every push to `main` deploys itself. After `bun run ci` passes, the `deploy` job
 
 On megatron, the deploy checks out that commit, builds the image with `docker compose build --pull`, and restarts the bot with `docker compose up -d`. The previous image stays tagged as `:previous` for a one-step rollback.
 
-**The automatic deploy does not re-register slash commands.** After changing `commandDefinitions` in `src/discord.ts`, run the `register` service on megatron once the deploy finishes (`sudo mega ews run register bun run src/scripts/register-commands.ts`), or `bun run register-commands` locally with the production `.env`.
+Slash commands update themselves. When the new bot starts, it registers any changed commands with Discord; look for `slash commands registered` in the INFO webhook. A failed check shows up as `slash command sync failed` in the ERROR webhook, and the bot keeps running with the old commands. Restarting the bot retries. Global command changes can take up to an hour to appear in Discord.
 
 ### Manual deploy to another host
 
-`./deploy.sh` still deploys to any host you control over SSH, and does re-register commands each time:
+`./deploy.sh` deploys to any other host you control over SSH:
 
 ```bash
 cp .deploy.env.example .deploy.env   # one time
@@ -217,9 +216,8 @@ What it does, in one SSH session on the remote:
 1. `git fetch --prune ${DEPLOY_REMOTE}` and `git reset --hard ${DEPLOY_REMOTE}/${DEPLOY_BRANCH}` — clean slate, no merge surprises.
 2. `docker compose build --pull` — refresh the pinned `oven/bun:1.4.5-debian` base. Bun carries its own root CAs, so bump the pin deliberately when Bun ships a trust-store fix.
 3. `docker compose up -d --build --force-recreate` — rebuild the image with new source and replace the container even when the image hash is unchanged (catches `.env`-only changes too).
-4. `docker compose run --rm register` — re-register slash commands. Idempotent, runs every time.
-5. `docker image prune -f` — reclaim space from the now-dangling old image.
-6. `docker compose ps` and last 30 `bot` log lines.
+4. `docker image prune -f` — reclaim space from the now-dangling old image.
+5. `docker compose ps` and last 30 `bot` log lines.
 
 Aborts on the remote if `.env` is missing (so the bot doesn't silently fail to boot post-deploy). Warns locally before SSHing if your `HEAD` differs from `${DEPLOY_REMOTE}/${DEPLOY_BRANCH}` — you deploy what's pushed, not your working copy.
 

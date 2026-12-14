@@ -1,6 +1,12 @@
 import cron from "node-cron";
 import { DB } from "./db.js";
-import { createClient, fanOutAlert, fanOutLevelChange, updateLevelPresence } from "./discord.js";
+import {
+	createClient,
+	fanOutAlert,
+	fanOutLevelChange,
+	syncCommands,
+	updateLevelPresence,
+} from "./discord.js";
 import { loadEnv } from "./env.js";
 import { sendHeartbeat } from "./heartbeat.js";
 import { pollLevelOnce } from "./level-poller.js";
@@ -34,6 +40,12 @@ async function main() {
 	db.recordEvent({
 		kind: "startup",
 		payload: { rss: env.EWS_RSS_URL, dashboard: env.EWS_DASHBOARD_URL },
+	});
+	// Deploys only restart the bot, so it brings Discord's slash commands up to date itself.
+	void syncCommands({
+		rest: client.rest,
+		clientId: env.DISCORD_CLIENT_ID,
+		guildId: env.TEST_GUILD_ID,
 	});
 
 	const pollLog = childLogger("poller");

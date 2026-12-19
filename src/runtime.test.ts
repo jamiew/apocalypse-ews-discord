@@ -1,4 +1,8 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DB } from "./db.js";
 
 describe("bun runtime", () => {
@@ -44,10 +48,31 @@ describe("DB under Bun runtime", () => {
 		expect(events[0]?.payload).toBe(JSON.stringify({ kind: "dm", via: "dm", reactivated: false }));
 	});
 
-	test("level_state migration (0003) ran", () => {
+	test("level_state starts with no observation", () => {
 		const state = db.getLevelState();
 		expect(state.id).toBe(1);
 		expect(state.emergency_level).toBeNull();
+	});
+
+	test("upgrades a database from before migrations were tracked, and reopens it", () => {
+		const dir = mkdtempSync(join(tmpdir(), "ews-db-"));
+		const path = join(dir, "ews.db");
+		try {
+			const old = new Database(path);
+			for (const file of ["0001_init.sql", "0002_events.sql", "0003_level_state.sql"]) {
+				old.run(readFileSync(join(import.meta.dir, "../migrations", file), "utf8"));
+			}
+			old.run("UPDATE level_state SET emergency_level = 4, alert_level = 'elevated'");
+			old.close();
+
+			new DB(path).close();
+			const upgraded = new DB(path);
+			expect(upgraded.getLevelState()).not.toHaveProperty("alert_level");
+			expect(upgraded.getLevelState().emergency_level).toBe(4);
+			upgraded.close();
+		} finally {
+			rmSync(dir, { recursive: true });
+		}
 	});
 
 	test("seen_alerts dedup works", () => {

@@ -3,6 +3,7 @@ import {
 	ANNUAL_REMINDER,
 	alertPayload,
 	blockedNotice,
+	CREATOR_UPDATES,
 	DM_OPT_IN_PROMPT,
 	dmStatusReport,
 	GUILD_BOT_ABSENT,
@@ -24,7 +25,7 @@ import {
 describe("alertPayload", () => {
 	const HEADER = "ATTENTION. EMERGENCY LEVEL 5.";
 
-	it("formats the alert as 4 lines", () => {
+	it("formats the alert with the creator's updates last", () => {
 		const out = alertPayload({
 			title: "Emergency level 5.",
 			link: "https://ews.kylemcdonald.net/",
@@ -35,12 +36,13 @@ describe("alertPayload", () => {
 			"Emergency level 5.",
 			"Thu, 30 Apr 2026 12:00:00 GMT",
 			"https://ews.kylemcdonald.net/",
+			CREATOR_UPDATES,
 		]);
 	});
 
 	it("drops empty fields without leaving blank lines", () => {
 		const out = alertPayload({ title: "t", link: "", pubDate: "" });
-		expect(out.split("\n")).toEqual([HEADER, "t"]);
+		expect(out.split("\n")).toEqual([HEADER, "t", CREATOR_UPDATES]);
 	});
 
 	it("stays under Discord's 2000-character limit for oversized upstream fields", () => {
@@ -164,8 +166,10 @@ describe("pingPongLine", () => {
 
 describe("levelChangePayload", () => {
 	const base: Omit<LevelChange, "level" | "prevLevel"> = {
-		alertLevel: "elevated",
-		zScore: 4.7,
+		count: 1924,
+		expected: 1588.69,
+		excess: 335.31,
+		threshold: 330.07,
 		asOf: "2026-05-02T01:29:50+00:00",
 	};
 	const now = new Date("2026-05-02T02:09:50+00:00");
@@ -202,32 +206,35 @@ describe("levelChangePayload", () => {
 		expect(out).toContain("Level 5 -> level 1.");
 	});
 
-	it("formats label, z-score, timestamp, age, and the source URL", () => {
-		const out = levelChangePayload({ ...base, level: 4, prevLevel: 3 }, { now });
-		expect(out).toContain("```text");
-		expect(out).toContain("LABEL......... elevated");
-		expect(out).toContain("Z............. 4.70");
-		expect(out).toContain("TIMESTAMP..... 2026-05-02T01:29:50+00:00");
-		expect(out).toContain("AGE........... 40 minutes ago");
+	it("formats the jet counts, threshold, timestamp, age, and the source URL", () => {
+		const out = levelChangePayload({ ...base, level: 5, prevLevel: 4 }, { now });
+		expect(out).toContain(
+			[
+				"```text",
+				"AIRBORNE...... 1,924 business jets",
+				"EXPECTED...... 1,589",
+				"EXCESS........ +335",
+				"LEVEL 5 AT.... +330",
+				"TIMESTAMP..... 2026-05-02T01:29:50+00:00",
+				"AGE........... 40 minutes ago",
+				"```",
+			].join("\n"),
+		);
 		expect(out).toContain(`<${SOURCE_URL}>`);
 	});
 
-	it("omits absent metadata cleanly", () => {
-		const out = levelChangePayload(
-			{
-				level: 2,
-				prevLevel: 1,
-				alertLevel: null,
-				zScore: null,
-				asOf: null,
-			},
-			{ now },
-		);
-		expect(out).toContain("Level 1 -> level 2.");
-		expect(out).not.toContain("LABEL.........");
-		expect(out).not.toContain("Z.............");
-		expect(out).not.toContain("TIMESTAMP.....");
-		expect(out).not.toContain("AGE...........");
+	it("signs a count below the forecast", () => {
+		const out = levelChangePayload({ ...base, excess: -12.4, level: 1, prevLevel: 2 }, { now });
+		expect(out).toContain("EXCESS........ -12");
+	});
+
+	it("points to the creator's updates on a rise to level 4 or 5 only", () => {
+		const at = (level: number, prevLevel: number) =>
+			levelChangePayload({ ...base, level, prevLevel }, { now });
+		expect(at(5, 4)).toEndWith(CREATOR_UPDATES);
+		expect(at(4, 3)).toEndWith(CREATOR_UPDATES);
+		expect(at(3, 2)).not.toContain(CREATOR_UPDATES);
+		expect(at(4, 5)).not.toContain(CREATOR_UPDATES);
 	});
 
 	it("first observation formats an unknown previous level", () => {
@@ -235,9 +242,9 @@ describe("levelChangePayload", () => {
 		expect(out).toContain("Level unknown -> level 3.");
 	});
 
-	it("keeps an oversized label under 2000 characters", () => {
+	it("keeps an oversized timestamp under 2000 characters", () => {
 		const out = levelChangePayload(
-			{ ...base, alertLevel: "y".repeat(5000), level: 5, prevLevel: 4 },
+			{ ...base, asOf: "y".repeat(5000), level: 5, prevLevel: 4 },
 			{ now },
 		);
 		expect(out.length).toBeLessThanOrEqual(2000);
@@ -245,7 +252,7 @@ describe("levelChangePayload", () => {
 
 	it("does not let upstream backticks close the metadata fence", () => {
 		const out = levelChangePayload(
-			{ ...base, alertLevel: "```\n@everyone", level: 4, prevLevel: 3 },
+			{ ...base, asOf: "```\n@everyone", level: 4, prevLevel: 3 },
 			{ now },
 		);
 		expect(out.match(/```/g)).toHaveLength(2);

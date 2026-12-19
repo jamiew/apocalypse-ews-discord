@@ -2,14 +2,15 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { DB } from "./db.js";
 import { pollLevelOnce } from "./level-poller.js";
 
-const SAMPLE = (level: number, opts: Partial<{ alertLevel: string; zScore: number }> = {}) => ({
-	current: {
-		emergencyLevel: level,
-		alertLevel: opts.alertLevel ?? "normal",
-		zScore: opts.zScore ?? -1.5,
-		asOf: "2026-05-02T01:29:50+00:00",
-	},
-	snapshotGeneratedAt: "2026-05-02T01:30:00+00:00",
+const SAMPLE = (level: number) => ({
+	v: 1,
+	sampledAt: "2026-05-02T01:29:30+00:00",
+	ready: true,
+	count: 1924,
+	expected: 1588.69,
+	excess: 335.31,
+	threshold: 330.07,
+	level,
 });
 
 const ORIGINAL_FETCH = globalThis.fetch;
@@ -39,7 +40,7 @@ describe("pollLevelOnce", () => {
 		const seen: number[] = [];
 		const change = await pollLevelOnce({
 			db,
-			url: "https://example.com/dashboard.json",
+			url: "https://example.com/signal.json",
 			onLevelChange: (c) => void seen.push(c.level),
 		});
 		expect(change).toBeNull();
@@ -51,14 +52,14 @@ describe("pollLevelOnce", () => {
 		mockFetch(SAMPLE(2));
 		await pollLevelOnce({
 			db,
-			url: "https://example.com/dashboard.json",
+			url: "https://example.com/signal.json",
 			onLevelChange: () => {},
 		});
 		// Second call with same level
 		const seen: number[] = [];
 		const change = await pollLevelOnce({
 			db,
-			url: "https://example.com/dashboard.json",
+			url: "https://example.com/signal.json",
 			onLevelChange: (c) => void seen.push(c.level),
 		});
 		expect(change).toBeNull();
@@ -69,7 +70,7 @@ describe("pollLevelOnce", () => {
 		mockFetch(SAMPLE(2));
 		await pollLevelOnce({ db, url: "url", onLevelChange: () => {} });
 
-		mockFetch(SAMPLE(4, { alertLevel: "elevated", zScore: 4.7 }));
+		mockFetch(SAMPLE(4));
 		const seen: Array<{ level: number; prev: number | null }> = [];
 		const change = await pollLevelOnce({
 			db,
@@ -77,8 +78,15 @@ describe("pollLevelOnce", () => {
 			onLevelChange: (c) => void seen.push({ level: c.level, prev: c.prevLevel }),
 		});
 
-		expect(change?.level).toBe(4);
-		expect(change?.prevLevel).toBe(2);
+		expect(change).toEqual({
+			level: 4,
+			prevLevel: 2,
+			count: 1924,
+			expected: 1588.69,
+			excess: 335.31,
+			threshold: 330.07,
+			asOf: "2026-05-02T01:29:30+00:00",
+		});
 		expect(seen).toEqual([{ level: 4, prev: 2 }]);
 		expect(db.getLevelState().emergency_level).toBe(4);
 		expect(db.countEvents("level_change")).toBe(1);
@@ -100,9 +108,26 @@ describe("pollLevelOnce", () => {
 		expect(seen).toEqual([{ level: 1, prev: 5 }]);
 	});
 
-	it("rejects malformed dashboard JSON via Zod", async () => {
-		mockFetch({ current: { emergencyLevel: "five", asOf: "x" } });
+	it("rejects malformed signal JSON via Zod", async () => {
+		mockFetch({ ...SAMPLE(5), level: "five" });
 		await expect(pollLevelOnce({ db, url: "url", onLevelChange: () => {} })).rejects.toThrow();
+	});
+
+	it("ignores a reading that is not ready instead of announcing its level", async () => {
+		mockFetch(SAMPLE(4));
+		await pollLevelOnce({ db, url: "url", onLevelChange: () => {} });
+
+		// Upstream reports level 1 and a null threshold until the model can judge a reading.
+		mockFetch({ ...SAMPLE(1), ready: false, threshold: null });
+		const seen: number[] = [];
+		const change = await pollLevelOnce({
+			db,
+			url: "url",
+			onLevelChange: (c) => void seen.push(c.level),
+		});
+		expect(change).toBeNull();
+		expect(seen).toEqual([]);
+		expect(db.getLevelState().emergency_level).toBe(4);
 	});
 
 	it.each([0, 2.5, 6, true])("rejects level %s without losing the baseline", async (level) => {
@@ -111,7 +136,7 @@ describe("pollLevelOnce", () => {
 			pollLevelOnce({ db, url: "url", onLevelChange: (c) => void seen.push(c.level) });
 		mockFetch(SAMPLE(2));
 		await poll();
-		mockFetch({ current: { ...SAMPLE(2).current, emergencyLevel: level } });
+		mockFetch({ ...SAMPLE(2), level });
 		await expect(poll()).rejects.toThrow();
 		expect(db.getLevelState().emergency_level).toBe(2);
 		mockFetch(SAMPLE(3));
@@ -122,7 +147,7 @@ describe("pollLevelOnce", () => {
 	it("propagates non-OK HTTP responses", async () => {
 		mockFetch({}, false);
 		await expect(pollLevelOnce({ db, url: "url", onLevelChange: () => {} })).rejects.toThrow(
-			/dashboard fetch/,
+			/signal fetch/,
 		);
 	});
 });

@@ -6,25 +6,22 @@ import { childLogger } from "./log.js";
 
 const log = childLogger("level-poller");
 
-// Loose schema — we only read `current.{emergencyLevel, alertLevel, zScore, asOf}`.
-const Dashboard = z
-	.object({
-		current: z
-			.object({
-				emergencyLevel: z.number().int().min(1).max(5),
-				alertLevel: z.string().nullable().optional(),
-				zScore: z.number().nullable().optional(),
-				asOf: z.string(),
-			})
-			.loose(),
-	})
-	.loose();
-
-export type DashboardSnapshot = z.infer<typeof Dashboard>;
-
-export async function fetchDashboard(url: string): Promise<DashboardSnapshot> {
-	return Dashboard.parse(JSON.parse(await fetchTextCapped(url, { label: "dashboard" })));
-}
+// Upstream's signal.json: the few numbers an alerting system needs. `ready` is false until the
+// model has a forecast and a level 5 threshold for the reading; its level means nothing then.
+const Signal = z.discriminatedUnion("ready", [
+	z.object({ ready: z.literal(false) }).loose(),
+	z
+		.object({
+			ready: z.literal(true),
+			sampledAt: z.string(),
+			level: z.number().int().min(1).max(5),
+			count: z.number(),
+			expected: z.number(),
+			excess: z.number(),
+			threshold: z.number(),
+		})
+		.loose(),
+]);
 
 // First observation is recorded silently — startup shouldn't blast every subscriber.
 export async function pollLevelOnce(args: {
@@ -32,29 +29,28 @@ export async function pollLevelOnce(args: {
 	url: string;
 	onLevelChange: (change: LevelChange) => Promise<void> | void;
 }): Promise<LevelChange | null> {
-	const snap = await fetchDashboard(args.url);
-	const newLevel = snap.current.emergencyLevel;
-	const prev = args.db.getLevelState();
-
-	args.db.setLevelState({
-		emergencyLevel: newLevel,
-		alertLevel: snap.current.alertLevel ?? null,
-		zScore: snap.current.zScore ?? null,
-		asOf: snap.current.asOf,
-	});
-
-	if (prev.emergency_level == null) {
-		log.debug("first observation — no announcement", { level: newLevel });
+	const signal = Signal.parse(JSON.parse(await fetchTextCapped(args.url, { label: "signal" })));
+	if (!signal.ready) {
+		log.debug("signal not ready — reading ignored");
 		return null;
 	}
-	if (prev.emergency_level === newLevel) return null;
+	const prev = args.db.getLevelState();
+	args.db.setLevelState({ emergencyLevel: signal.level, asOf: signal.sampledAt });
+
+	if (prev.emergency_level == null) {
+		log.debug("first observation — no announcement", { level: signal.level });
+		return null;
+	}
+	if (prev.emergency_level === signal.level) return null;
 
 	const change: LevelChange = {
-		level: newLevel,
+		level: signal.level,
 		prevLevel: prev.emergency_level,
-		alertLevel: snap.current.alertLevel ?? null,
-		asOf: snap.current.asOf,
-		zScore: snap.current.zScore ?? null,
+		count: signal.count,
+		expected: signal.expected,
+		excess: signal.excess,
+		threshold: signal.threshold,
+		asOf: signal.sampledAt,
 	};
 	args.db.recordEvent({
 		kind: "level_change",

@@ -229,8 +229,10 @@ describe("fanOutLevelChange", () => {
 	const CHANGE = {
 		level: 4,
 		prevLevel: 3,
-		alertLevel: "elevated",
-		zScore: 4.7,
+		count: 1749,
+		expected: 1498,
+		excess: 251,
+		threshold: 330,
 		asOf: "2026-05-02T01:29:50+00:00",
 	};
 
@@ -256,7 +258,7 @@ describe("fanOutLevelChange", () => {
 			expect(body).toContain("🔴 APOCALYPSE EWS // ALERT LEVEL INCREASE");
 			expect(body).toContain("WARNING: LEVEL 4");
 			expect(body).toContain("Level 3 -> level 4.");
-			expect(body).toContain("Z............. 4.70");
+			expect(body).toContain("EXCESS........ +251");
 			expect(body).toContain("<https://ews.kylemcdonald.net>");
 		}
 	});
@@ -281,10 +283,10 @@ describe("fanOutLevelChange", () => {
 		seedSubscribers(db, [{ kind: "dm", id: "u" }]);
 		const mock = makeMockClient();
 		await fanOutLevelChange(mock.client, deps(), {
+			...CHANGE,
 			level: 1,
 			prevLevel: 5,
-			alertLevel: "normal",
-			zScore: -2.1,
+			excess: 4,
 			asOf: "2026-05-02T02:00:00+00:00",
 		});
 		expect(mock.usersSent[0]?.body).toContain("✅ apocalypse ews // alert level downgraded");

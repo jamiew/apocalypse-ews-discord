@@ -1,4 +1,4 @@
-// The dashboard JSON is ~1 MB and growing; the RSS feed is under 1 KB. Cap bodies well
+// The signal JSON and RSS feed are each under 1 KB. Cap bodies well
 // above that so a broken or hostile endpoint can't balloon memory, and abort slow responses.
 export const MAX_UPSTREAM_BYTES = 16 * 1024 * 1024;
 const UPSTREAM_TIMEOUT_MS = 15_000;

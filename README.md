@@ -11,9 +11,10 @@ Discord bot for the [Apocalypse Early Warning System](https://ews.kylemcdonald.n
 
 ## // CAPABILITIES
 
-- Polls the upstream RSS (`/rss.xml`, level-5 incidents) and the upstream dashboard JSON (`current.emergencyLevel` 1..5) every 30 min.
-- Announces every level transition. `Notice → ELEVATED → WARNING → ATTENTION` rising; `Stand-down` falling.
-- Bot activity shows the last observed level, such as `Watching EWS: LEVEL 2`, at startup and after each dashboard poll. Before the first reading it shows `AWAITING DATA`. Readings or cached observations at least an hour old show `STALE DATA`, as do missing, invalid, or future timestamps. The online indicator still means connected. No privileged Presence intent is needed.
+- Polls upstream's `signal.json` (emergency level 1..5, with jet counts) and RSS (`/rss.xml`, level 5 incidents) every 5 min. Upstream publishes every 30 min, so alerts land within about 5 min of publication.
+- Announces every level transition. `Notice → ELEVATED → WARNING → ATTENTION` rising; `Stand-down` falling. Rises to level 4 or 5 link to [Kyle McDonald's posts](https://x.com/kcimc), where he explains big moves.
+- A level 5 incident is one message. The RSS item only goes out on its own when the level poll missed level 5, e.g. because `signal.json` failed to load.
+- Bot activity shows the last observed level, such as `Watching EWS: LEVEL 2`, at startup and after each signal poll. Before the first reading it shows `AWAITING DATA`. Readings or cached observations at least an hour old show `STALE DATA`, as do missing, invalid, or future timestamps. The online indicator still means connected. No privileged Presence intent is needed.
 - Slash commands `/subscribe [channel]` `/unsubscribe` `/status` `/help` — guild, DM, private-channel, user-install. In a guild, `/subscribe` and `/unsubscribe` require ManageGuild.
 - `@-mention` in a guild channel with the same words (ManageGuild for state changes).
 - DM the bot direct: same words, no mention needed.
@@ -229,7 +230,7 @@ ssh $DEPLOY_USER@$DEPLOY_HOST "cd $DEPLOY_PATH && docker compose logs -f bot"
 
 ## // SYNC
 
-Pull prod state (db + log) to your laptop for analysis or backup. Safe while the bot is running — the db is snapshotted via `VACUUM INTO` inside the container before transfer, so the WAL stays consistent.
+Pull prod state (db + log) from megatron to your laptop for analysis or backup. Safe while the bot is running — the db is snapshotted via `VACUUM INTO` in a one-off container before transfer, so the WAL stays consistent.
 
 This is a manual snapshot, not a scheduled or versioned backup. Reusing a destination replaces its previous database and log. The database includes install/removal events, subscriptions, and recorded activity; the text log is copied separately. Use this snapshot method when automating backups rather than copying live SQLite files with rsync alone.
 
@@ -238,7 +239,7 @@ This is a manual snapshot, not a scheduled or versioned backup. Reusing a destin
 ./scripts/sync-from-prod.sh ./snap-1   # custom dest
 ```
 
-Uses the same `.deploy.env` as `deploy.sh`, including `DEPLOY_DOCKER_CONTEXT`. The snapshot runs inside the container as `bun`. The default destination matches the `data-*/` gitignore rule so synced data can't accidentally land in a commit. Inspect with:
+Needs `mega` from megatron's ops repo on your PATH; it reads through `mega ews run`, so no sudo. The default destination matches the `data-*/` gitignore rule so synced data can't accidentally land in a commit. Inspect with:
 
 ```bash
 sqlite3 -readonly data-prod/ews.db 'SELECT kind, count(*) FROM events GROUP BY kind ORDER BY 2 DESC;'

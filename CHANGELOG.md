@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-19
+
+### Alerts
+
+- The bot reads upstream's `signal.json` instead of the 1.1 MB dashboard and polls both sources every 5 minutes. Upstream publishes about 5 minutes after each half-hour reading, and the old 30-minute poll read each update about 25 minutes late. The first level 5, on December 18, posted 32 minutes after its reading.
+- Level messages show jets airborne, the forecast, the excess and the level 5 threshold instead of the label and z-score. Readings upstream marks as not ready are ignored.
+- A level 5 incident is one message. The RSS item is recorded, and goes out on its own only when the level poll missed level 5. On December 18 every subscriber got both, 4 seconds apart.
+- Rises to level 4 or 5, the RSS fallback and `/help` link to Kyle McDonald's posts on X, where he explained the December 18 alert within the hour.
+- Deploy note: an explicit `POLL_CRON` (production sets `*/30`) overrides the new default. Remove it; `EWS_DASHBOARD_URL` is no longer read.
+
+### Ops
+
+- Migrations run once each, tracked in SQLite's `user_version`. Older databases rerun the first three, which are idempotent, then drop the unused level label and z-score columns.
+- `scripts/sync-from-prod.sh` reads from megatron through `mega ews run` and no longer uses `.deploy.env`.
+- A failing signal or RSS poll raises one ERROR per outage and an INFO when it recovers, so the 5-minute poll can't flood the ERROR webhook.
+
 ## 2026-12-13
 
 ### Deploy

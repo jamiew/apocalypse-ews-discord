@@ -229,9 +229,11 @@ describe("sendHeartbeat", () => {
 			payload: {
 				level: 3,
 				prevLevel: 1,
-				alertLevel: null,
-				asOf: null,
-				zScore: null,
+				count: 1749,
+				expected: 1498,
+				excess: 251,
+				threshold: 330,
+				asOf: "2026-12-18T16:59:30+00:00",
 				body: "x",
 			},
 		});

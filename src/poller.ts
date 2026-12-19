@@ -70,13 +70,16 @@ export async function pollOnce(args: {
 			kind: "alert_seen",
 			payload: { guid: item.guid, title: item.title, link: item.link, pubDate: item.pubDate },
 		});
-		log.debug("alert seen", {
+		fresh.push(item);
+		// Feed items are level 5 incidents. When the level poll already announced level 5, a
+		// second message adds nothing; send one only when that announcement was missed.
+		const covered = args.db.getLevelState().emergency_level === 5;
+		log.debug(covered ? "alert covered by level 5 announcement" : "alert seen", {
 			guid: item.guid,
 			title: item.title,
 			pubDate: item.pubDate,
 		});
-		fresh.push(item);
-		await args.onNewAlert(item);
+		if (!covered) await args.onNewAlert(item);
 	}
 	return fresh;
 }

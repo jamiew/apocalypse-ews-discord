@@ -2,7 +2,7 @@
 
 > A free, independent Discord bot that relays Apocalypse Early Warning System level changes to subscribed server channels and DMs.
 
-The bot checks every 30 minutes and reports changes in either direction on a 1–5 scale. Server installs post to subscribed channels; personal installs deliver by DM. Use `/subscribe` and `/unsubscribe` to manage alerts. Occasional service messages and reminders are separate from alerts.
+The bot checks every 5 minutes and reports changes in either direction on a 1–5 scale. The creator, Kyle McDonald, explains big moves at https://x.com/kcimc. Server installs post to subscribed channels; personal installs deliver by DM. Use `/subscribe` and `/unsubscribe` to manage alerts. Occasional service messages and reminders are separate from alerts.
 
 The upstream tracks unusual private-jet activity. This bot is not an official emergency service or a disaster predictor. Screenshots are examples, not live readings; check the upstream for the current level.
 

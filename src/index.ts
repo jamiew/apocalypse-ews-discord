@@ -10,7 +10,7 @@ import {
 import { loadEnv } from "./env.js";
 import { sendHeartbeat } from "./heartbeat.js";
 import { pollLevelOnce } from "./level-poller.js";
-import { childLogger, setLogSink } from "./log.js";
+import { childLogger, failureStreak, setLogSink } from "./log.js";
 import { pollOnce } from "./poller.js";
 import { sendDueReminders } from "./reminders.js";
 import { OperatorWebhooks } from "./webhooks.js";
@@ -34,12 +34,12 @@ async function main() {
 	await client.login(env.DISCORD_TOKEN);
 	log.info("started", {
 		rss: env.EWS_RSS_URL,
-		dashboard: env.EWS_DASHBOARD_URL,
+		signal: env.EWS_SIGNAL_URL,
 		poll: env.POLL_CRON,
 	});
 	db.recordEvent({
 		kind: "startup",
-		payload: { rss: env.EWS_RSS_URL, dashboard: env.EWS_DASHBOARD_URL },
+		payload: { rss: env.EWS_RSS_URL, signal: env.EWS_SIGNAL_URL },
 	});
 	// Deploys only restart the bot, so it brings Discord's slash commands up to date itself.
 	void syncCommands({
@@ -49,49 +49,57 @@ async function main() {
 	});
 
 	const pollLog = childLogger("poller");
-	const pollTask = cron.schedule(env.POLL_CRON, async () => {
-		try {
-			const fresh = await pollOnce({
-				db,
-				url: env.EWS_RSS_URL,
-				onNewAlert: async (alert) => {
-					const result = await fanOutAlert(client, deps, alert);
-					pollLog.warn("alert dispatched", {
-						guid: alert.guid,
-						title: alert.title,
-						link: alert.link,
-						...result,
-					});
-				},
-			});
-			if (fresh.length === 0) pollLog.debug("rss poll: no new items");
-		} catch (err) {
-			pollLog.error("rss poll error", { err });
-		}
-	});
-
 	const levelLog = childLogger("level");
-	const levelTask = cron.schedule(env.POLL_CRON, async () => {
-		try {
-			const change = await pollLevelOnce({
-				db,
-				url: env.EWS_DASHBOARD_URL,
-				onLevelChange: async (c) => {
-					const result = await fanOutLevelChange(client, deps, c);
-					levelLog[c.level >= 4 ? "warn" : "info"]("level dispatched", {
-						level: c.level,
-						prevLevel: c.prevLevel,
-						...result,
-					});
-				},
-			});
-			if (!change) levelLog.debug("level poll: no change");
-		} catch (err) {
-			levelLog.error("level poll error", { err });
-		} finally {
-			updateLevelPresence(client, db);
-		}
-	});
+	const levelFailures = failureStreak(levelLog, "level poll");
+	const rssFailures = failureStreak(pollLog, "rss poll");
+	// Level first: the RSS poll skips level 5 items the level change already announced.
+	// noOverlap keeps a slow fan-out from running into the next tick.
+	const pollTask = cron.schedule(
+		env.POLL_CRON,
+		async () => {
+			try {
+				const change = await pollLevelOnce({
+					db,
+					url: env.EWS_SIGNAL_URL,
+					onLevelChange: async (c) => {
+						const result = await fanOutLevelChange(client, deps, c);
+						levelLog[c.level >= 4 ? "warn" : "info"]("level dispatched", {
+							level: c.level,
+							prevLevel: c.prevLevel,
+							...result,
+						});
+					},
+				});
+				if (!change) levelLog.debug("level poll: no change");
+				levelFailures.succeeded();
+			} catch (err) {
+				levelFailures.failed(err);
+			} finally {
+				updateLevelPresence(client, db);
+			}
+
+			try {
+				const fresh = await pollOnce({
+					db,
+					url: env.EWS_RSS_URL,
+					onNewAlert: async (alert) => {
+						const result = await fanOutAlert(client, deps, alert);
+						pollLog.warn("alert dispatched", {
+							guid: alert.guid,
+							title: alert.title,
+							link: alert.link,
+							...result,
+						});
+					},
+				});
+				if (fresh.length === 0) pollLog.debug("rss poll: no new items");
+				rssFailures.succeeded();
+			} catch (err) {
+				rssFailures.failed(err);
+			}
+		},
+		{ noOverlap: true },
+	);
 
 	const reminderLog = childLogger("reminders");
 	const reminderTask = cron.schedule(env.REMINDER_CRON, async () => {
@@ -120,7 +128,7 @@ async function main() {
 	const shutdown = async (signal: string) => {
 		log.info("shutting down", { signal });
 		db.recordEvent({ kind: "shutdown", payload: { signal } });
-		await Promise.all([pollTask, levelTask, reminderTask, heartbeatTask].map((t) => t.stop()));
+		await Promise.all([pollTask, reminderTask, heartbeatTask].map((t) => t.stop()));
 		await client.destroy().catch(() => {});
 		await notifications.close();
 		setLogSink(undefined);

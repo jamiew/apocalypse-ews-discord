@@ -3,6 +3,8 @@ import { escapeMarkdown } from "discord.js";
 // Tone: deadpan, technical, no emojis, no exclamation points. Wryness from framing.
 
 export const SOURCE_URL = "https://ews.kylemcdonald.net";
+// Kyle posts his read on big moves here, e.g. the first level 5 on 2026-12-18.
+export const CREATOR_UPDATES = "Context from the creator, Kyle McDonald: <https://x.com/kcimc>";
 export const INSTALL_URL = "https://jamiew.github.io/apocalypse-ews-discord/";
 
 export const SUBSCRIBE_COMMAND_DESCRIPTION =
@@ -48,6 +50,7 @@ export const HELP = [
 	"Or @-mention with `subscribe` / `unsubscribe` / `status` / `help`.",
 	"In DM: send the same words. No slash needed.",
 	"",
+	CREATOR_UPDATES,
 	"Uninstall: Server Settings → Integrations → Apocalypse EWS → Remove.",
 ].join("\n");
 
@@ -123,6 +126,7 @@ export function alertPayload(item: AlertItem): string {
 		clip(item.title),
 		clip(item.pubDate),
 		clip(item.link, MAX_LINK),
+		CREATOR_UPDATES,
 	]
 		.filter(Boolean)
 		.join("\n");
@@ -131,9 +135,11 @@ export function alertPayload(item: AlertItem): string {
 export interface LevelChange {
 	level: number;
 	prevLevel: number | null;
-	alertLevel: string | null;
-	asOf: string | null;
-	zScore: number | null;
+	count: number;
+	expected: number;
+	excess: number;
+	threshold: number;
+	asOf: string;
 }
 
 function levelHeader(level: number, rising: boolean): string {
@@ -180,6 +186,14 @@ function levelField(label: string, value: string): string {
 	return `${label.padEnd(14, ".")} ${clip(value).replaceAll("`", "'")}`;
 }
 
+function formatJets(n: number): string {
+	return Math.round(n).toLocaleString("en-US");
+}
+
+function formatSigned(n: number): string {
+	return `${n >= 0 ? "+" : "-"}${formatJets(Math.abs(n))}`;
+}
+
 function formatRelativeUnit(value: number, unit: Intl.RelativeTimeFormatUnit): string {
 	return new Intl.RelativeTimeFormat("en", { numeric: "auto" }).format(value, unit);
 }
@@ -212,18 +226,21 @@ export function levelChangePayload(c: LevelChange, opts?: { now?: Date }): strin
 	const now = opts?.now ?? new Date();
 	const summary = `Level ${c.prevLevel ?? "unknown"} -> level ${c.level}.`;
 	const infoLines = [
-		c.alertLevel ? levelField("LABEL", c.alertLevel) : null,
-		c.zScore != null ? levelField("Z", c.zScore.toFixed(2)) : null,
-		c.asOf ? levelField("TIMESTAMP", c.asOf) : null,
-		c.asOf ? levelField("AGE", formatRelativeAge(c.asOf, now)) : null,
-	].filter(Boolean);
+		levelField("AIRBORNE", `${formatJets(c.count)} business jets`),
+		levelField("EXPECTED", formatJets(c.expected)),
+		levelField("EXCESS", formatSigned(c.excess)),
+		levelField("LEVEL 5 AT", formatSigned(c.threshold)),
+		levelField("TIMESTAMP", c.asOf),
+		levelField("AGE", formatRelativeAge(c.asOf, now)),
+	];
 
 	return [
 		levelBanner(c.level, rising),
 		rising ? levelHeader(c.level, rising) : null,
 		summary,
-		infoLines.length > 0 ? ["```text", ...infoLines, "```"].join("\n") : null,
+		["```text", ...infoLines, "```"].join("\n"),
 		`<${SOURCE_URL}>`,
+		rising && c.level >= 4 ? CREATOR_UPDATES : null,
 	]
 		.filter(Boolean)
 		.join("\n");

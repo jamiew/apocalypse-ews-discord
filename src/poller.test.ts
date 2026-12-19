@@ -80,6 +80,48 @@ describe("pollOnce", () => {
 		expect(seen).toEqual(["g-older", "g-newer"]);
 	});
 
+	it("records but does not send an item once level 5 was announced", async () => {
+		db.setLevelState({ emergencyLevel: 5, asOf: "2026-12-18T18:29:30+00:00" });
+		serveFeed([
+			{
+				guid: "ews-emergency-level-5-2026-12-18T18:29:30+00:00",
+				title: "emergency level 5!",
+				link: "https://ews.kylemcdonald.net/",
+				pubDate: "Fri, 18 Dec 2026 18:29:30 GMT",
+			},
+		]);
+
+		const seen: string[] = [];
+		const fresh = await pollOnce({
+			db,
+			url: "https://example.com/rss.xml",
+			onNewAlert: (a) => void seen.push(a.guid),
+		});
+		expect(fresh).toHaveLength(1);
+		expect(seen).toEqual([]);
+		expect(db.lastAlertForDisplay()?.title).toBe("emergency level 5!");
+	});
+
+	it("sends an item when the level poll has not reached level 5", async () => {
+		db.setLevelState({ emergencyLevel: 4, asOf: "2026-12-18T17:59:30+00:00" });
+		serveFeed([
+			{
+				guid: "g-missed",
+				title: "emergency level 5!",
+				link: "https://ews.kylemcdonald.net/",
+				pubDate: "Fri, 18 Dec 2026 18:29:30 GMT",
+			},
+		]);
+
+		const seen: string[] = [];
+		await pollOnce({
+			db,
+			url: "https://example.com/rss.xml",
+			onNewAlert: (a) => void seen.push(a.guid),
+		});
+		expect(seen).toEqual(["g-missed"]);
+	});
+
 	it("derives a stable guid when the feed omits one", async () => {
 		const item = {
 			title: "Alert without guid.",

@@ -19,10 +19,12 @@ const schema = z.object({
 	TEST_GUILD_ID: z.string().optional(),
 	DATABASE_PATH: z.string().default("./data/ews.db"),
 	EWS_RSS_URL: z.url().default("https://ews.kylemcdonald.net/rss.xml"),
-	EWS_DASHBOARD_URL: z
+	EWS_SIGNAL_URL: z
 		.url()
-		.default("https://pub-49bb6a6f314c47be9b481c25e5f6ca9e.r2.dev/dashboard.json"),
-	POLL_CRON: z.string().default("*/30 * * * *"),
+		.default("https://pub-49bb6a6f314c47be9b481c25e5f6ca9e.r2.dev/signal.json"),
+	// Upstream publishes every 30 minutes, a few minutes after each reading. Polling every
+	// 5 minutes posts within 5 minutes of publication, whenever that lands.
+	POLL_CRON: z.string().default("*/5 * * * *"),
 	REMINDER_CRON: z.string().default("0 13 * * *"),
 	HEARTBEAT_CRON: z.string().default("0 14 * * *"),
 	NODE_ENV: z.enum(["development", "test", "production"]).default("development"),

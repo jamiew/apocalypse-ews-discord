@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Snowflake } from "discord.js";
-import type { LastAlert } from "./copy.js";
+import type { LastAlert, LevelChange } from "./copy.js";
 import { childLogger } from "./log.js";
 
 const log = childLogger("db");
@@ -71,7 +71,7 @@ type AlertDispatchFailPayload = AlertDispatchOkPayload & { err: unknown };
 
 /** Closed map: kind → expected payload shape. */
 export interface EventPayloadByKind {
-	startup: { rss: string; dashboard?: string };
+	startup: { rss: string; signal: string };
 	shutdown: { signal: string };
 	guild_create: {
 		name: string;
@@ -111,14 +111,7 @@ export interface EventPayloadByKind {
 	};
 	alert_dispatch_ok: AlertDispatchOkPayload;
 	alert_dispatch_fail: AlertDispatchFailPayload;
-	level_change: {
-		level: number;
-		prevLevel: number | null;
-		alertLevel: string | null;
-		asOf: string | null;
-		zScore: number | null;
-		body: string;
-	};
+	level_change: LevelChange & { body: string };
 	reminder_ok: { kind: SubscriberKind; subscribedAt: string };
 	reminder_fail: { kind: SubscriberKind; err: unknown };
 	heartbeat_ok: { kind: SubscriberKind; level: number | null };
@@ -181,8 +174,6 @@ export interface SeenAlert {
 export interface LevelState {
 	id: 1;
 	emergency_level: number | null;
-	alert_level: string | null;
-	z_score: number | null;
 	as_of: string | null;
 	updated_at: string;
 }
@@ -204,12 +195,20 @@ export class DB {
 	}
 
 	private migrate(): void {
+		// user_version holds the number of the last applied file. Databases from before it
+		// was tracked start at 0 and rerun 0001-0003, which are idempotent.
+		const applied = this.db.query<{ user_version: number }, []>("PRAGMA user_version").get();
 		const files = readdirSync(MIGRATIONS_DIR)
 			.filter((f) => f.endsWith(".sql"))
 			.sort();
 		for (const file of files) {
+			const version = Number.parseInt(file, 10);
+			if (version <= (applied?.user_version ?? 0)) continue;
 			const sql = readFileSync(join(MIGRATIONS_DIR, file), "utf8");
-			this.db.exec(sql);
+			this.db.transaction(() => {
+				this.db.exec(sql);
+				this.db.exec(`PRAGMA user_version = ${version}`);
+			})();
 		}
 	}
 
@@ -338,19 +337,14 @@ export class DB {
 	}
 
 	/** Persist the latest observed level. */
-	setLevelState(args: {
-		emergencyLevel: number;
-		alertLevel: string | null;
-		zScore: number | null;
-		asOf: string;
-	}): void {
+	setLevelState(args: { emergencyLevel: number; asOf: string }): void {
 		this.db
 			.query(
 				`UPDATE level_state
-				 SET emergency_level = ?, alert_level = ?, z_score = ?, as_of = ?, updated_at = ?
+				 SET emergency_level = ?, as_of = ?, updated_at = ?
 				 WHERE id = 1`,
 			)
-			.run(args.emergencyLevel, args.alertLevel, args.zScore, args.asOf, new Date().toISOString());
+			.run(args.emergencyLevel, args.asOf, new Date().toISOString());
 	}
 
 	/**

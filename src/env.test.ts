@@ -24,7 +24,7 @@ describe("loadEnv", () => {
 		expect(env.DISCORD_TOKEN).toBe("tok");
 		expect(env.DISCORD_CLIENT_ID).toBe("cid");
 		expect(env.EWS_RSS_URL).toBe("https://ews.kylemcdonald.net/rss.xml");
-		expect(env.POLL_CRON).toBe("*/30 * * * *");
+		expect(env.POLL_CRON).toBe("*/5 * * * *");
 		expect(env.REMINDER_CRON).toBe("0 13 * * *");
 		expect(env.DATABASE_PATH).toBe("./data/ews.db");
 	});

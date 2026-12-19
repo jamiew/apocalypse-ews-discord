@@ -123,3 +123,21 @@ export const log: Logger = makeLogger();
 export function childLogger(module: string): Logger {
 	return log.child({ module });
 }
+
+/**
+ * Reports a repeating job's failures once per outage: ERROR on the first, DEBUG while it keeps
+ * failing, INFO once it works again. Keeps a 5-minute poll from flooding the ERROR webhook.
+ */
+export function failureStreak(logger: Logger, label: string) {
+	let failures = 0;
+	return {
+		failed(err: unknown): void {
+			failures++;
+			logger[failures === 1 ? "error" : "debug"](`${label} error`, { err, failures });
+		},
+		succeeded(): void {
+			if (failures > 0) logger.info(`${label} recovered`, { failures });
+			failures = 0;
+		},
+	};
+}

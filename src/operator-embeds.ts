@@ -181,7 +181,7 @@ const layouts: Record<string, (d: Details) => Layout> = {
 		color: GREEN,
 		fields: [
 			field("Poll schedule", d["poll"] && `\`${d["poll"]}\``),
-			field("Sources", `${link("RSS feed", d["rss"])} · ${link("Dashboard", d["dashboard"])}`),
+			field("Sources", `${link("RSS feed", d["rss"])} · ${link("Signal", d["signal"])}`),
 		],
 	}),
 	"shutting down": (d) => ({

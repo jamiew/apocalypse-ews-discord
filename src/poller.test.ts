@@ -80,8 +80,25 @@ describe("pollOnce", () => {
 		expect(seen).toEqual(["g-older", "g-newer"]);
 	});
 
-	it("records but does not send an item once level 5 was announced", async () => {
-		db.setLevelState({ emergencyLevel: 5, asOf: "2026-12-18T18:29:30+00:00" });
+	const announceLevelFive = (asOf: string) =>
+		db.recordEvent({
+			kind: "level_change",
+			payload: {
+				level: 5,
+				prevLevel: 4,
+				count: 1924,
+				expected: 1588.69,
+				excess: 335.31,
+				threshold: 330.07,
+				asOf,
+				body: "x",
+			},
+		});
+
+	it("records but does not send an item whose reading was announced, even after a drop", async () => {
+		announceLevelFive("2026-12-18T18:29:30+00:00");
+		// The feed can lag the signal; the level may already be back down when the item lands.
+		db.setLevelState({ emergencyLevel: 4, asOf: "2026-12-18T19:29:30+00:00" });
 		serveFeed([
 			{
 				guid: "ews-emergency-level-5-2026-12-18T18:29:30+00:00",
@@ -102,8 +119,9 @@ describe("pollOnce", () => {
 		expect(db.lastAlertForDisplay()?.title).toBe("emergency level 5!");
 	});
 
-	it("sends an item when the level poll has not reached level 5", async () => {
-		db.setLevelState({ emergencyLevel: 4, asOf: "2026-12-18T17:59:30+00:00" });
+	it("sends an item when its reading was never announced", async () => {
+		announceLevelFive("2026-11-14T18:29:30+00:00");
+		db.setLevelState({ emergencyLevel: 5, asOf: "2026-12-18T18:29:30+00:00" });
 		serveFeed([
 			{
 				guid: "g-missed",

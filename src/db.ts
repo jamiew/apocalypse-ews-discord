@@ -203,6 +203,9 @@ export class DB {
 			.sort();
 		for (const file of files) {
 			const version = Number.parseInt(file, 10);
+			if (!Number.isInteger(version) || version < 1) {
+				throw new Error(`migration ${file} must start with its number, e.g. 0005_name.sql`);
+			}
 			if (version <= (applied?.user_version ?? 0)) continue;
 			const sql = readFileSync(join(MIGRATIONS_DIR, file), "utf8");
 			this.db.transaction(() => {
@@ -334,6 +337,19 @@ export class DB {
 			throw new Error("level_state missing row id=1; was the migration run?");
 		}
 		return row;
+	}
+
+	/** Whether a level 5 announcement went out for the reading taken at `at` (any date format). */
+	announcedLevelFive(at: string): boolean {
+		const t = Date.parse(at);
+		if (Number.isNaN(t)) return false;
+		return this.db
+			.query<{ as_of: string | null }, []>(
+				`SELECT json_extract(payload, '$.asOf') AS as_of FROM events
+				 WHERE kind = 'level_change' AND json_extract(payload, '$.level') = 5`,
+			)
+			.all()
+			.some((row) => row.as_of != null && Date.parse(row.as_of) === t);
 	}
 
 	/** Persist the latest observed level. */

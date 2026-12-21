@@ -4,7 +4,8 @@ import { escapeMarkdown } from "discord.js";
 
 export const SOURCE_URL = "https://ews.kylemcdonald.net";
 // Kyle posts his read on big moves here, e.g. the first level 5 on 2026-12-18.
-export const CREATOR_UPDATES = "Context from the creator, Kyle McDonald: <https://x.com/kcimc>";
+export const CREATOR_UPDATES =
+	"Context from Kyle McDonald: [Telegram](<https://t.me/s/apocalypse_ews>) · [X](<https://x.com/kcimc>)";
 export const INSTALL_URL = "https://jamiew.github.io/apocalypse-ews-discord/";
 
 export const SUBSCRIBE_COMMAND_DESCRIPTION =

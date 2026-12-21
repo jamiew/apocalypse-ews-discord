@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-21
+
+- Rises to level 4 or 5, RSS alerts and `/help` now link to Kyle McDonald's public [Telegram channel](https://t.me/s/apocalypse_ews) alongside X.
+- The bot skips RSS alerts for readings it already announced, even after the level falls. An interrupted announcement leaves the RSS fallback available.
+- Migration filenames must start with a number. The website and privacy policy now describe the current alert fields and signal file.
+
 ## 2026-12-19
 
 ### Alerts

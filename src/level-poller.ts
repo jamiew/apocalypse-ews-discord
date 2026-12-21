@@ -52,10 +52,12 @@ export async function pollLevelOnce(args: {
 		threshold: signal.threshold,
 		asOf: signal.sampledAt,
 	};
+	await args.onLevelChange(change);
+	// Recorded once the fan-out is done: the RSS poll treats this event as proof that a level 5
+	// went out, so a crash mid-fan-out leaves the RSS fallback armed.
 	args.db.recordEvent({
 		kind: "level_change",
 		payload: { ...change, body: levelChangePayload(change) },
 	});
-	await args.onLevelChange(change);
 	return change;
 }

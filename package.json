@@ -2,7 +2,7 @@
 	"name": "apocalypse-ews-bot",
 	"version": "0.3.0",
 	"private": true,
-	"description": "Apocalypse EWS // Discord bot. Tracked-aircraft anomalies, rolling 24h. Every emergency-level transition announced.",
+	"description": "Apocalypse EWS // Discord bot. Business jets in the air against a forecast, every half hour. Every emergency-level transition announced.",
 	"type": "module",
 	"main": "src/index.ts",
 	"scripts": {

@@ -7,13 +7,13 @@
    ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 ```
 
-Discord bot for the [Apocalypse Early Warning System](https://ews.kylemcdonald.net) ([source](https://github.com/kylemcdonald/ews)). Tracked-aircraft anomalies over a rolling 24h. Every emergency-level transition announced — increasing urgency as it climbs.
+Discord bot for the [Apocalypse Early Warning System](https://ews.kylemcdonald.net) ([source](https://github.com/kylemcdonald/ews)). Business jets in the air against a forecast, every half hour. Every emergency-level transition announced — increasing urgency as it climbs.
 
 ## // CAPABILITIES
 
 - Polls upstream's `signal.json` (emergency level 1..5, with jet counts) and RSS (`/rss.xml`, level 5 incidents) every 5 min. Upstream publishes every 30 min, so alerts land within about 5 min of publication.
-- Announces every level transition. `Notice → ELEVATED → WARNING → ATTENTION` rising; `Stand-down` falling. Rises to level 4 or 5 link to [Kyle McDonald's posts](https://x.com/kcimc), where he explains big moves.
-- A level 5 incident is one message. The RSS item only goes out on its own when the level poll missed level 5, e.g. because `signal.json` failed to load.
+- Announces every level transition. `Notice → ELEVATED → WARNING → ATTENTION` rising; `Stand-down` falling. Rises to level 4 or 5, RSS alerts and `/help` link to Kyle McDonald's updates on [Telegram](https://t.me/s/apocalypse_ews) and [X](https://x.com/kcimc).
+- Skips the RSS alert if the bot already announced that level 5 reading. If `signal.json` fails and RSS arrives first, you may still get both messages.
 - Bot activity shows the last observed level, such as `Watching EWS: LEVEL 2`, at startup and after each signal poll. Before the first reading it shows `AWAITING DATA`. Readings or cached observations at least an hour old show `STALE DATA`, as do missing, invalid, or future timestamps. The online indicator still means connected. No privileged Presence intent is needed.
 - Slash commands `/subscribe [channel]` `/unsubscribe` `/status` `/help` — guild, DM, private-channel, user-install. In a guild, `/subscribe` and `/unsubscribe` require ManageGuild.
 - `@-mention` in a guild channel with the same words (ManageGuild for state changes).

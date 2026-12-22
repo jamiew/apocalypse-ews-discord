@@ -17,8 +17,7 @@ export function nextHeartbeatDelayMs(rng: () => number): number {
 }
 
 export type ShouldFireResult =
-	| { fire: true }
-	| { fire: false; reason: "not_due" | "recent_level_change" };
+	{ fire: true } | { fire: false; reason: "not_due" | "recent_level_change" };
 
 export function shouldFireHeartbeat(args: {
 	now: Date;

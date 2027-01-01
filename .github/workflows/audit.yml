@@ -1,5 +1,6 @@
 # Check bun.lock directly because GitHub's dependency graph can miss indirect packages.
-name: Daily dependency security check
+name: Dependency audit (high or critical vulnerabilities)
+run-name: Dependency audit for ${{ github.event.repository.name }} (bun.lock)
 
 on:
   schedule:
@@ -11,7 +12,7 @@ permissions:
 
 jobs:
   audit:
-    name: Check bun.lock for high or critical vulnerabilities
+    name: Dependency audit / Bun packages
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -22,9 +23,22 @@ jobs:
         with:
           bun-version: 1.4.5
 
-      - name: Scan direct and indirect dependencies
+      - name: Check direct and indirect dependencies for high or critical vulnerabilities
         shell: bash
         run: |
-          echo '```text' >> "$GITHUB_STEP_SUMMARY"
-          trap 'echo "\`\`\`" >> "$GITHUB_STEP_SUMMARY"' EXIT
-          bun audit --audit-level=high 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          status=0
+          report=$(bun audit --audit-level=high 2>&1) || status=$?
+          if (( status == 0 )); then
+            message="No high or critical dependency vulnerabilities found."
+          elif grep -Eq '^[[:space:]]*(high|critical):' <<< "$report"; then
+            message="High or critical vulnerabilities found in bun.lock. Update the affected packages and rerun bun audit --audit-level=high."
+          else
+            message="Bun could not complete the dependency audit. Check the scan log and retry."
+          fi
+
+          if (( status != 0 )); then
+            echo "::error title=Dependency audit::$message"
+          fi
+          printf '%s\n' "$report"
+          printf '## Dependency audit\n\n%s\n\n~~~text\n%s\n~~~\n' "$message" "$report" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

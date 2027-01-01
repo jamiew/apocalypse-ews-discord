@@ -1,7 +1,5 @@
-# Daily dependency audit. Fails (and GitHub emails the repo owner) only on
-# high or critical advisories; lower severities wait for the weekly Dependabot run.
-
-name: Audit
+# Check bun.lock directly because GitHub's dependency graph can miss indirect packages.
+name: Daily dependency security check
 
 on:
   schedule:
@@ -13,6 +11,7 @@ permissions:
 
 jobs:
   audit:
+    name: Check bun.lock for high or critical vulnerabilities
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -23,5 +22,9 @@ jobs:
         with:
           bun-version: 1.4.5
 
-      - name: bun audit (high + critical)
-        run: bun audit --audit-level=high
+      - name: Scan direct and indirect dependencies
+        shell: bash
+        run: |
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          trap 'echo "\`\`\`" >> "$GITHUB_STEP_SUMMARY"' EXIT
+          bun audit --audit-level=high 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"

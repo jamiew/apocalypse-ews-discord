@@ -1,7 +1,6 @@
 # Version updates: weekly, grouped so a quiet week is one PR per ecosystem.
-# Security updates are separate: Dependabot opens those as soon as an advisory
-# lands (repo setting "Dependabot security updates"), independent of this schedule.
-# The daily high/critical gate is .github/workflows/audit.yml.
+# Security updates run separately for dependencies GitHub detects.
+# The daily check in .github/workflows/audit.yml also covers indirect dependencies.
 version: 2
 updates:
   - package-ecosystem: bun
